@@ -9,14 +9,45 @@
 
 .providers-list {
   display: flex;
-  flex: 1 0 12em;
-  max-width: 16em;
+  /* A basis for a name and its state side by side, that gives way when the
+     panel is narrower (the detail then goes under it); never wider than the
+     panel. Its width is what the rows below answer to. */
+  flex: 1 1 15em;
+  min-width: 0;
+  max-width: 21em;
   flex-direction: column;
   gap: 2px;
+  container-type: inline-size;
 }
 
-.providers-item-name {
-  flex: 1;
+/* A provider's name is never cut: it wraps if it must. */
+.providers-item .providers-item-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.providers-item-state {
+  flex: none;
+}
+
+/* Too narrow for a name and its state on one line (a long language): the
+   state goes under the name, the logo beside both. */
+@container (max-width: 20em) {
+  .providers-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: center;
+  }
+  .providers-item > .provider-logo {
+    grid-row: 1 / span 2;
+  }
+  .providers-item > .providers-item-state {
+    grid-column: 2;
+  }
 }
 
 .providers-detail {
@@ -59,7 +90,36 @@
   flex-direction: column;
   align-items: stretch;
 }
+/* Its basis is a width beside the label; stacked, it would be a height
+   (16ch tall, empty above the field). */
+.providers-detail .settings-row:has(.api-key-input-row) > .api-key-input-row {
+  flex: none;
+}
 
 .providers-detail .api-key-input {
+  max-width: none;
+}
+
+/* A local service's address: wide enough for the usual one it shows. */
+.providers-detail input[type="url"] {
+  width: 26ch;
+  max-width: 100%;
+}
+
+/* A provider's state, under its name's row end: quiet, not a badge. */
+.providers-item-state {
+  color: var(--ui-muted);
+  font-size: var(--text-caption);
+}
+
+/* On a phone the list and the picked one are two screens: the back button
+   leads to the list. */
+.providers-back {
+  gap: var(--space-1);
+}
+.providers-back-icon {
+  transform: rotate(180deg);
+}
+.providers-page[data-phone] .providers-list {
   max-width: none;
 }

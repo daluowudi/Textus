@@ -478,7 +478,8 @@ test("the AI's edge stepped past what the window can show stops there, and steps
   // The composer takes the focus as the panel opens; the keys go to the
   // divider after that.
   await expect(page.locator(".inline-chat-input").first()).toBeFocused();
-  const divider = page.getByRole("separator").first();
+  // The islands' divider, not the composer's grip.
+  const divider = page.locator(".split-divider");
   await divider.focus();
   for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowLeft");
   // Read once it has glided there.
@@ -631,6 +632,192 @@ test("a sidebar tab's own key shows it, and again puts the sidebar away; Search 
   await expect(page.locator(".tree-row", { hasText: "a.md" })).toBeVisible();
   await page.locator('[data-rail-id="search"]').click();
   await expect(page.locator(".search-panel input").first()).toBeFocused();
+});
+
+test("a search hit clicked lands on its words: marked as Find marks them, a third down the page, until the next edit", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  // A long document with the words twice: the hit clicked is the second.
+  const paras = Array.from({ length: 300 }, (_, i) =>
+    i === 40
+      ? "Early zebra mention."
+      : i === 200
+        ? "Paragraph 200 has a **Zebra** stripe in it."
+        : `Paragraph ${i} of filler words.`,
+  );
+  await page.addInitScript(
+    (text) => {
+      const w = window as unknown as Record<string, unknown>;
+      w.__devFs = { "/one/long.md": text, "/one/b.md": "# B\n" };
+      w.__devPickFolder = "/one";
+    },
+    `${paras.join("\n\n")}\n`,
+  );
+  await openApp(page, { settings: { menuBarShown: false } });
+  await emit(page, "menu-open-folder");
+  await page.locator('[data-rail-id="search"]').click();
+  await page.locator(".search-panel input").first().fill("zebra");
+  const hit = page.locator(".search-text-line", { hasText: "stripe" });
+  const mark = page.locator(".ProseMirror:visible .find-match-active");
+  // Where the mark stands in the page, as a share of its height.
+  const markAt = () =>
+    mark.evaluate((el) => {
+      const box = el.closest(".editor-scroll")!.getBoundingClientRect();
+      return (el.getBoundingClientRect().top - box.top) / box.height;
+    });
+  // Opened by the hit, then again with its tab open and scrolled away.
+  for (const already of [false, true]) {
+    if (already)
+      await page
+        .locator(".ProseMirror:visible")
+        .evaluate((el) => (el.closest(".editor-scroll")!.scrollTop = 0));
+    await hit.click();
+    await expect(mark).toHaveText("Zebra");
+    await expect(mark).toHaveCount(1);
+    // In sight, clear of the top edge: about a third down.
+    await expect
+      .poll(async () => {
+        const at = await markAt();
+        return at > 0.2 && at < 0.6;
+      })
+      .toBe(true);
+    await expect(page.locator(".ProseMirror:visible")).toBeFocused();
+    await expect(page.locator(".tab-pill-dirty-dot")).toHaveCount(0);
+  }
+  // Typing goes on before the words, outside their bold, and the mark goes.
+  await page.keyboard.type("big ");
+  await expect(mark).toHaveCount(0);
+  await expect(page.locator(".ProseMirror:visible strong")).toHaveText("Zebra");
+  await expect(page.locator(".ProseMirror:visible")).toContainText(
+    /has a big (\*\*)?Zebra/,
+  );
+});
+
+test("a panel switched to slides in 12px from its side of the rail, once; the sidebar opening plays none", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__devFs = { "/one/a.md": "# A\n" };
+    w.__devPickFolder = "/one";
+  });
+  await openApp(page, {
+    settings: {
+      menuBarShown: false,
+      shortcuts: { showFiles: "mod+shift+y" },
+    },
+    animations: true,
+  });
+  await emit(page, "menu-open-folder");
+  await expect(page.locator(".tree-row", { hasText: "a.md" })).toBeVisible();
+  // What the sidebar's body is animated with, from now on.
+  await page.evaluate(() => {
+    const w = window as unknown as { slides: string[] };
+    w.slides = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, ...args) {
+      if (this.classList.contains("sidebar-body"))
+        w.slides.push(JSON.stringify(args[0]));
+      return animate.apply(this, args);
+    };
+  });
+  const slides = () =>
+    page.evaluate(() => (window as unknown as { slides: string[] }).slides);
+  const mod = MAC ? "Meta" : "Control";
+  // Files → Search: later on the rail, so in from the end, once.
+  await page.locator('[data-rail-id="search"]').click();
+  await expect.poll(slides).toHaveLength(1);
+  expect(JSON.parse((await slides())[0])).toEqual([
+    { opacity: 0, transform: "translateX(12px)" },
+    { opacity: 1, transform: "none" },
+  ]);
+  await expect(page.locator(".search-panel input").first()).toBeFocused();
+  // Back to Files: from the start.
+  await page.keyboard.press(`${mod}+Shift+y`);
+  await expect(page.locator(".tree-row", { hasText: "a.md" })).toBeVisible();
+  await expect.poll(slides).toHaveLength(2);
+  expect(JSON.parse((await slides())[1])[0].transform).toBe(
+    "translateX(-12px)",
+  );
+  // The sidebar put away and opened again: its own slide, none on the body.
+  await page.keyboard.press(`${mod}+Shift+y`);
+  await expect(page.locator(".tree-row")).toHaveCount(0);
+  await page.keyboard.press(`${mod}+Shift+y`);
+  await expect(page.locator(".tree-row", { hasText: "a.md" })).toBeVisible();
+  expect(await slides()).toHaveLength(2);
+});
+
+test("a divider between two documents moves both live, keeps the share on release, and Escape puts the old one back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__devFs = { "/w/a.md": "# A\n", "/w/b.md": "# B\n" };
+    // Records the session the window writes (the sizes are what is kept).
+    w.__devInvokeResults = { update_window_session: null };
+  });
+  await openApp(page, { settings: { menuBarShown: false } });
+  await openPath(page, "/w/a.md");
+  await openPath(page, "/w/b.md");
+  await emit(page, "menu-split-right");
+  const islands = page.locator("section.island");
+  await expect(islands).toHaveCount(2);
+  const widths = () =>
+    islands.evaluateAll((all) =>
+      all.map((e) => Math.round(e.getBoundingClientRect().width)),
+    );
+  const saved = () =>
+    page.evaluate(() => {
+      const calls = ((window as unknown as { __devInvokeCalls?: unknown[] })
+        .__devInvokeCalls ?? []) as {
+        cmd: string;
+        session: { layout: { tree: { sizes?: number[] } } | null };
+      }[];
+      return calls
+        .filter(
+          (c) =>
+            c.cmd === "update_window_session" && c.session.layout?.tree.sizes,
+        )
+        .map((c) => c.session.layout!.tree.sizes![0]);
+    });
+  await expect.poll(async () => (await saved()).at(-1)).toBe(0.5);
+  const writes = (await saved()).length;
+  const [left, right] = await widths();
+  const divider = page.locator(".split-divider");
+  const grab = async () => {
+    const box = (await divider.boundingBox())!;
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    return at;
+  };
+  // Dragged left: both islands follow while it is held, the session not yet.
+  let at = await grab();
+  await page.mouse.move(at.x - 150, at.y, { steps: 6 });
+  await expect.poll(async () => (await widths())[0]).toBeLessThan(left - 100);
+  const [held, other] = await widths();
+  expect(other).toBeGreaterThan(right + 100);
+  expect(await saved()).toHaveLength(writes);
+  await page.mouse.up();
+  // Let go: the share is kept and saved once.
+  await expect.poll(async () => (await saved()).length).toBe(writes + 1);
+  expect(await widths()).toEqual([held, other]);
+  expect((await saved()).at(-1)).toBeLessThan(0.45);
+  const kept = (await saved()).at(-1);
+  // Escape while held puts the share it had back, and saves nothing.
+  at = await grab();
+  await page.mouse.move(at.x + 200, at.y, { steps: 6 });
+  await expect
+    .poll(async () => (await widths())[0])
+    .toBeGreaterThan(held + 100);
+  await page.keyboard.press("Escape");
+  await expect.poll(widths).toEqual([held, other]);
+  await page.mouse.up();
+  expect(await widths()).toEqual([held, other]);
+  expect(await saved()).toHaveLength(writes + 1);
+  expect((await saved()).at(-1)).toBe(kept);
 });
 
 test.describe("on a phone", () => {

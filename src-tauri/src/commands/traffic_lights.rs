@@ -18,11 +18,12 @@ static BARS: Mutex<Option<HashMap<usize, f64>>> = Mutex::new(None);
 #[cfg(target_os = "macos")]
 static TRANSIT: Mutex<Option<std::collections::HashSet<usize>>> = Mutex::new(None);
 
-/// The window bar row for each Interface Size step (small, medium, large),
-/// as `src/engine/tokens/ui-sizes.css` sets `--window-bar-row`: a window's
+/// The window bar row for each Interface Size step (small, medium, large,
+/// and the touch screens' two larger, which keep Large's bar), as
+/// `src/engine/tokens/ui-sizes.css` sets `--window-bar-row`: a window's
 /// lights go in place as it opens, before its page can say.
 #[cfg(any(target_os = "macos", test))]
-const BAR_ROWS: [f64; 3] = [36.0, 40.0, 48.0];
+const BAR_ROWS: [f64; 5] = [36.0, 40.0, 48.0, 48.0, 48.0];
 
 /// The bar row Interface Size gives, from the settings as saved: the page's
 /// own steps (src/prefs/appearance-tables.json), old scales mapped on.
@@ -164,7 +165,7 @@ fn place(window: *mut std::ffi::c_void) {
 /// thread, once.
 #[cfg(target_os = "macos")]
 pub(crate) fn watch(app: &tauri::AppHandle) {
-    use crate::editor_windows::on_window_note;
+    use crate::window_notes::{on_window_note, on_window_note_later};
     use objc2_app_kit::{
         NSWindowDidBecomeKeyNotification, NSWindowDidChangeBackingPropertiesNotification,
         NSWindowDidChangeScreenNotification, NSWindowDidDeminiaturizeNotification,
@@ -205,8 +206,10 @@ pub(crate) fn watch(app: &tauri::AppHandle) {
         // failed or was cut short sends no Did note.
         show(window, !in_transit(window));
     });
+    // Asks Tauri which windows are ours, so not inside AppKit's post: closing
+    // a window makes the next one key while Tauri holds its windows (#828).
     let opened = app.clone();
-    on_window_note(key, move |window| {
+    on_window_note_later(key, move |window| {
         if ours(&opened).contains(&window) {
             settle(&opened, window);
         }

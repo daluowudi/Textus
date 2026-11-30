@@ -14,6 +14,7 @@ import {
 import { isSplit, type SplitLayout } from "./ops";
 import { islandKeys } from "./island-keys";
 import { IslandNumbers } from "./IslandNumbers";
+import { FrameSnapshot } from "../frame/FrameSnapshot";
 import { SplitDivider } from "./SplitDivider";
 import type { Strings } from "../../i18n/strings";
 import { rectStyle, type Rect } from "../frame/rect";
@@ -33,9 +34,10 @@ import {
   contentMinVersion,
   onContentMin,
 } from "../frame/content-min";
-import { useIslandFrame } from "../frame/useIslandFrame";
+import { inViewport, useIslandFrame } from "../frame/useIslandFrame";
 import type { RoomCheck } from "../frame/frame-store";
 import { foldPanels } from "./fold";
+import { useHeldShare, withHeld } from "./held-share";
 import "./split-panes.css";
 
 /** Where one island goes in the area, in pixels. */
@@ -68,7 +70,7 @@ export type IslandContent = (
  * no tab's content: `content` draws it at the places it is given.
  */
 export function IslandArea({
-  layout,
+  layout: model,
   rows,
   plain,
   isPanel,
@@ -86,6 +88,8 @@ export function IslandArea({
   t: Strings;
 }) {
   const ref = useRef<HTMLElement>(null);
+  // As drawn: a divider held moves the islands before the model hears.
+  const layout = withHeld(model, useHeldShare());
   const keyed = useRef(new Map<string, string>());
   const panel = usePanelWidth();
   useSolveAgain();
@@ -96,7 +100,7 @@ export function IslandArea({
   keyed.current = byTab;
   const area = room && boxOf(room, rows);
   const solved =
-    room && area && solve(room, area, layout, rows, panel, isPanel);
+    room && area && solve(room, area, layout.root, rows, panel, isPanel);
   const places = all.map((pane, i) => {
     const rects = solved?.islands.get(pane.id);
     return {
@@ -166,13 +170,27 @@ export function IslandArea({
         : least(foldPanels({ ...layout, root }, isPanel, keep).root);
     return { short: now.w - area.w, panels: now.w - folded.w };
   };
-  useIslandFrame(ref, room, area, solved, placed, need || 0, fits);
+  // Where another layout's islands would stand in the area as it is now:
+  // a drag tests against the layout it began over, not its preview.
+  const place = (root: LayoutNode) => {
+    if (!room || !area) return null;
+    const { islands } = solve(room, area, root, rows, panel, isPanel);
+    return inViewport(
+      room,
+      panesOf(root).flatMap((pane) => {
+        const rects = islands.get(pane.id);
+        return rects ? [{ key: pane.id, paneId: pane.id, rects }] : [];
+      }),
+    );
+  };
+  useIslandFrame(ref, room, area, solved, placed, need || 0, fits, place);
   return (
     <main
       ref={ref}
       className={split ? "main-pane main-pane-split" : "main-pane"}
       data-split={split ? layout.root.direction : undefined}
     >
+      <FrameSnapshot />
       {drawn}
       <IslandNumbers />
       {solved?.dividers.map(({ line, rect, before, after, fixed }) => (
@@ -219,13 +237,13 @@ function useSolveAgain() {
 function solve(
   room: IslandRoom,
   box: Rect,
-  layout: SplitLayout,
+  root: LayoutNode,
   rows: boolean,
   panel: number,
   isPanel: (pane: Pane) => boolean,
 ): IslandsLayout {
   return solveIslands({
-    root: layout.root,
+    root,
     box,
     gap: room.gap,
     rowHeight: rows ? room.bar : 0,

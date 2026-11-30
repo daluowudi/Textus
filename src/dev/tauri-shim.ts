@@ -409,8 +409,11 @@ export function installDevTauriShim(): void {
 
   // Saved theme stylesheets and the theme gallery, in memory.
   // `window.__devThemeGallery` is `{ offline, themes, files }`;
-  // `window.__devThemeFiles` is what was saved.
-  const themeFiles = new Map<string, string>();
+  // `window.__devThemeFiles` is what was saved; `window.__devThemeSeed`
+  // (`{ "<id>/<light|dark>": css }`) is what is on disk from the start.
+  const themeFiles = new Map<string, string>(
+    Object.entries((w.__devThemeSeed ?? {}) as Record<string, string>),
+  );
   w.__devThemeFiles = themeFiles;
   const gallery = {
     offline: false,
@@ -1564,6 +1567,28 @@ export function installDevTauriShim(): void {
       args?: { event?: string; handler?: number; target?: { kind?: string } },
     ) => {
       log(cmd);
+      // Several folders at once: each listed as `list_dir` lists it, its
+      // answer sent through the command's Channel.
+      if (cmd === "list_dirs") {
+        const { paths, onListing } = args as unknown as {
+          paths: string[];
+          onListing: { onmessage?: (listing: unknown) => void };
+        };
+        const invoke = (
+          w.__TAURI_INTERNALS__ as {
+            invoke: (cmd: string, args: unknown) => unknown;
+          }
+        ).invoke;
+        return Promise.all(
+          paths.map((path) =>
+            Promise.resolve(invoke("list_dir", { path })).then(
+              (entries) => onListing.onmessage?.({ path, entries }),
+              (err: unknown) =>
+                onListing.onmessage?.({ path, error: String(err) }),
+            ),
+          ),
+        ).then(() => null);
+      }
       // The window's place on screen: the page's own (a native drag's
       // pointer comes in screen points), at a scale of 1.
       if (cmd === "plugin:window|outer_position")

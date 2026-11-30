@@ -1,9 +1,11 @@
+import { columnContainerFor } from "./column-container";
 import { androidBridge } from "../platform/android-bridge";
 import { nativeFiles } from "../platform/native-files";
 import { useEffect, useLayoutEffect } from "react";
 import { useLatest } from "../utils/hooks/useLatest";
 import { windowBarIpc } from "../platform/ipc";
 import {
+  commitLookChangesWith,
   useSettings,
   type Settings,
   DOC_LINE_HEIGHTS,
@@ -15,8 +17,11 @@ import { clearThemeChrome } from "../engine/tokens/palette";
 import { isIOSApp } from "../platform/capabilities";
 import { lazyModule } from "../lazy/lazy-module";
 import { holdTransitionsOnThemeChange } from "./restyle-hold";
+import { useSystemUiScale } from "./system-text-size";
 import { tokenPx } from "../engine/tokens/token-px";
 import { writeThemeStyle } from "../engine/tokens/appearance";
+import { fadeLook, lookCanFade } from "../engine/motion/look-fade";
+import { flushSync } from "react-dom";
 import { useFileIconThemeChoice } from "../plugins/contributions/file-icon-themes";
 import {
   CUSTOM_CSS_STYLE_ID,
@@ -171,23 +176,27 @@ function useApplyAppearance(
 
   // A factor on font sizes rather than CSS zoom on the panels: WebKit's zoom
   // leaves popovers and pointer coordinates in the unzoomed space.
+  const system = useSystemUiScale();
+  const uiScale =
+    settings.uiSizeFollowsSystem && system ? system : settings.uiTextScale;
   useEffect(() => {
     const root = document.documentElement;
-    const size = UI_SIZE_NAMES[UI_TEXT_SCALES.indexOf(settings.uiTextScale)];
+    const size = UI_SIZE_NAMES[UI_TEXT_SCALES.indexOf(uiScale)];
     if (!size || size === "medium") {
       root.style.removeProperty("--ui-text-scale");
       delete root.dataset.uiSize;
     } else {
-      root.style.setProperty("--ui-text-scale", String(settings.uiTextScale));
+      root.style.setProperty("--ui-text-scale", String(uiScale));
       root.dataset.uiSize = size;
     }
     if (root.dataset.windowChrome === "native") followWindowBar();
-  }, [settings.uiTextScale]);
+  }, [uiScale]);
 
   useEffect(() => {
     let styleEl = document.getElementById(
       CUSTOM_CSS_STYLE_ID,
     ) as HTMLStyleElement | null;
+    columnContainerFor("custom", settings.customCss);
     if (!settings.customCss.trim()) {
       styleEl?.remove();
       return;
@@ -233,6 +242,7 @@ function useApplyAppearance(
       document.getElementById(STYLE_ID)?.remove();
       root.removeAttribute("data-user-theme");
       root.removeAttribute("data-light-page");
+      columnContainerFor("theme", null);
       clearThemeChrome();
     }
 
@@ -267,12 +277,21 @@ function useApplyAppearance(
   }, [settings.themeId, settings.theme, settings.userThemes, setSettingsRef]);
 }
 
+/** A new theme, or light or dark, committed inside the window's cross-fade
+ *  (look-fade.ts) and at once there - effects and all - so the page is
+ *  already the new look when the browser pictures it. */
+function commitInFade(change: () => void): void {
+  if (lookCanFade()) fadeLook(() => flushSync(change));
+  else change();
+}
+
 /** Applies the settings' look to the window: rendered once, inside the
  *  settings provider. */
 export function AppearanceSync(): null {
   const { settings, setSettings } = useSettings();
   useApplyAppearance(settings, setSettings);
   useEffect(() => holdTransitionsOnThemeChange(), []);
+  useEffect(() => commitLookChangesWith(commitInFade), []);
   useFileIconThemeChoice(settings.fileIconTheme);
   return null;
 }

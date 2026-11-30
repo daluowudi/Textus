@@ -11,6 +11,7 @@ import { useCloseOnOutsideClick } from "../../utils/hooks/useCloseOnOutsideClick
 import { usePlacement } from "./usePlacement";
 import { usePhoneLayout } from "./usePhoneLayout";
 import { usePresenceProps, usePresenceState } from "../motion/usePresence";
+import { endListExits } from "./SelectMenu";
 import { menuHost, MenuPanel } from "./menu-panel";
 import "./ContextMenu.css";
 
@@ -101,8 +102,18 @@ function PointerMenu({
   // On its way out it no longer answers Escape: the next press belongs to
   // whatever is under it (the find bar, a dialog).
   const open = usePresenceState() === "open";
+  // A phone's menu opened while typing (the format bar's ⋯) puts the
+  // keyboard down, and gives it back once it closes, unless what was chosen
+  // took the focus elsewhere. In the closing tap, so iOS lets it come back.
+  const [typing] = useState(() => (inline && !keyboard ? typingIn() : null));
+  const close = useCallback(() => {
+    onClose();
+    const at = document.activeElement;
+    if (typing?.isConnected && (!at || at === document.body))
+      typing.focus({ preventScroll: true });
+  }, [onClose, typing]);
   const ref = useCloseOnOutsideClick<HTMLDivElement>(
-    onClose,
+    close,
     true,
     open,
     anchor ?? "",
@@ -119,17 +130,13 @@ function PointerMenu({
   } as CSSProperties;
 
   useFocusReturn(ref, keyboard, open);
-  // On a phone the menu takes the focus from a field: the keyboard goes
-  // down, and nothing typed lands behind the menu.
-  useLayoutEffect(() => {
-    if (inline && !keyboard) (document.activeElement as HTMLElement)?.blur?.();
-  }, [inline, keyboard]);
+  useOpening(inline, keyboard);
 
   // Out of its opener: an ancestor's clip (a tab row's) would cut it.
   return createPortal(
     <MenuPanel
       items={items}
-      onClose={onClose}
+      onClose={close}
       inline={inline}
       panelRef={ref}
       surface={presence}
@@ -143,11 +150,21 @@ function PointerMenu({
         // each render, and an Escape in that gap was lost.
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        close();
       }}
     />,
     menuHost(anchor),
   );
+}
+
+/** As it opens: a menu or list still on its way out goes now, as this one
+ *  replaces it; and on a phone the menu takes the focus from a field, so
+ *  the keyboard goes down and nothing typed lands behind the menu. */
+function useOpening(inline: boolean, keyboard: boolean | undefined) {
+  useLayoutEffect(() => {
+    endListExits();
+    if (inline && !keyboard) (document.activeElement as HTMLElement)?.blur?.();
+  }, [inline, keyboard]);
 }
 
 /** Opened from the keyboard, the first item takes the focus, and closing
@@ -179,4 +196,10 @@ function useFocusReturn(
   useEffect(() => {
     if (!open) giveBack();
   }, [open, giveBack]);
+}
+
+/** The text being typed in now: an editor or a field. */
+function typingIn(): HTMLElement | null {
+  const at = document.activeElement as HTMLElement | null;
+  return at?.isContentEditable || at?.matches("input, textarea") ? at : null;
 }

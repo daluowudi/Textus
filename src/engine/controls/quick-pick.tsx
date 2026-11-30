@@ -14,6 +14,8 @@ import { isImeKeydown } from "../../utils/ime";
 import { listMove } from "./list-keys";
 import { useShownItems } from "./quick-pick-shown";
 import { DialogActions } from "./DialogActions";
+import { useScrollFade } from "./scroll-fade";
+import { Presence, PresenceDiv } from "../motion/usePresence";
 
 export function QuickPickHost({
   emptyLabel,
@@ -23,14 +25,19 @@ export function QuickPickHost({
   okLabel: string;
 }) {
   const current = useSyncExternalStore(subscribeQuickPick, quickPickNow);
-  if (!current) return null;
+  // Answered, it plays the dialogs' exit; one queued after it takes its
+  // place at once.
   return (
-    <QuickPick
-      key={current.id}
-      request={current}
-      emptyLabel={emptyLabel}
-      okLabel={okLabel}
-    />
+    <Presence show={!!current}>
+      {current && (
+        <QuickPick
+          key={current.id}
+          request={current}
+          emptyLabel={emptyLabel}
+          okLabel={okLabel}
+        />
+      )}
+    </Presence>
   );
 }
 
@@ -50,6 +57,8 @@ function QuickPick({
   );
   const listRef = useRef<HTMLUListElement>(null);
   const shown = useShownItems(request, query);
+  // A long list fades at the edge it goes on past.
+  useScrollFade(listRef);
   const dialog = useModalDialog(
     () => answer(request, null),
     true,
@@ -73,7 +82,7 @@ function QuickPick({
       ?.scrollIntoView({ block: "nearest" });
   }, [index]);
   return (
-    <div
+    <PresenceDiv
       className="tx-backdrop quick-pick-overlay"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) answer(request, null);
@@ -119,7 +128,7 @@ function QuickPick({
           }}
         />
         <ul
-          className="quick-pick-list"
+          className="quick-pick-list tx-scroll-fade"
           id="quick-pick-list"
           role="listbox"
           aria-multiselectable={request.multiple || undefined}
@@ -155,7 +164,9 @@ function QuickPick({
                 </span>
               )}
               {item.keys && (
-                <kbd className="quick-pick-keys">{formatCombo(item.keys)}</kbd>
+                <kbd className="tx-kbd quick-pick-keys">
+                  {formatCombo(item.keys)}
+                </kbd>
               )}
               {item.detail && (
                 <span className="quick-pick-detail">{item.detail}</span>
@@ -174,6 +185,6 @@ function QuickPick({
           </DialogActions>
         )}
       </div>
-    </div>
+    </PresenceDiv>
   );
 }

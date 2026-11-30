@@ -8,6 +8,8 @@ export interface UiState {
   panelPx: number;
   /** The sidebar's width as last dragged, in Medium's pixels. */
   sidebarPx: number;
+  /** The AI composer's box as last dragged taller; 0 grows by its text. */
+  composerPx: number;
   /** Both as kept before 1.4.1, in the first design's pixels. */
   panelWidth: number;
   sidebarWidth: number;
@@ -59,7 +61,8 @@ export interface UiState {
   fileSearchScope: string;
   /** The file tree's order: "name" or "modified". */
   fileTreeSort: string;
-  /** "1" when the file tree shows hidden files. */
+  /** Before `showHiddenFiles` was a setting: "1" when the tree showed hidden
+   *  files. Read once by `migrateTreeHidden`, then left "0". */
   fileTreeHidden: string;
   /** The documents left read-only (View › Read Only), by path. */
   readOnlyPaths: string[];
@@ -91,6 +94,10 @@ export interface UiState {
   pluginKeysTold: string[];
   /** Settings › Extensions: the kinds whose Available list is folded. */
   extensionsFolded: string[];
+  /** Settings › Shortcuts: the groups folded, and - for the one folded by
+   *  default (the fixed shortcuts) - opened. */
+  shortcutsFolded: string[];
+  shortcutsOpened: string[];
   /** The folder a document was last saved into with Save As, where the
    *  next untitled one is offered to go when no folder is open. */
   lastSaveFolder: string;

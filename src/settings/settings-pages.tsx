@@ -38,7 +38,7 @@ export interface SettingsPageDef {
   Page?: ComponentType<SettingsPageProps>;
 }
 
-export type SettingsGroupId = "edit" | "ai";
+export type SettingsGroupId = "look" | "edit" | "ai";
 
 /** The groups pages are listed under: a name and an icon, folded until
  *  opened. */
@@ -46,6 +46,7 @@ export const SETTINGS_GROUPS: Record<
   SettingsGroupId,
   { label: (t: Strings) => string; Icon: ComponentType<{ className?: string }> }
 > = {
+  look: { label: (t) => t.navAppearance, Icon: lucide(Palette, NAV_ICON) },
   edit: { label: (t) => t.navEditing, Icon: lucide(PenLine, NAV_ICON) },
   ai: { label: (t) => t.navAi, Icon: lucide(Sparkles, NAV_ICON) },
 };
@@ -60,8 +61,14 @@ const BUILT_IN: SettingsPageDef[] = [
   },
   {
     id: "look-basic",
-    label: (t) => t.navAppearance,
-    Icon: lucide(Palette, NAV_ICON),
+    group: "look",
+    // The word General's own first group uses: one name for it everywhere.
+    label: (t) => t.generalBasicsLabel,
+  },
+  {
+    id: "look-themes",
+    group: "look",
+    label: (t) => t.extensionsTabThemes,
   },
   {
     id: "edit-text",
@@ -81,7 +88,7 @@ const BUILT_IN: SettingsPageDef[] = [
     label: (t) => t.menuExport,
   },
   {
-    id: "providers",
+    id: "models",
     group: "ai",
     available: ai,
     label: (t) => t.navProvidersModels,
@@ -96,7 +103,13 @@ const BUILT_IN: SettingsPageDef[] = [
     id: "memory",
     group: "ai",
     available: ai,
-    label: (t) => t.navMemorySkills,
+    label: (t) => t.navMemoryProjects,
+  },
+  {
+    id: "skills",
+    group: "ai",
+    available: ai,
+    label: (t) => t.navSkills,
   },
   // MCP servers and external agents run on the desktop only.
   {
@@ -148,6 +161,13 @@ export function registerSettingsPage(page: SettingsPageDef): () => void {
 
 export function settingsPages(): SettingsPageDef[] {
   return [...BUILT_IN, ...added].filter((p) => p.available?.() ?? true);
+}
+
+/** Where a page is, as a result in the search names it: its group, then
+ *  its own name ("Appearance › Basics"). */
+export function pageTrail(page: SettingsPageDef, t: Strings): string {
+  const group = page.group && SETTINGS_GROUPS[page.group].label(t);
+  return group ? `${group} › ${page.label(t)}` : page.label(t);
 }
 
 export function settingsPage(id: string): SettingsPageDef | undefined {

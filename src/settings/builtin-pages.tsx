@@ -5,13 +5,14 @@ import { ChatWritingPage } from "./pages/ChatWritingPage";
 import {
   EditExportPage,
   EditImagesPage,
-  EditMarkdownPage,
   EditTextPage,
 } from "./pages/EditorPage";
 import { ExtensionsPage } from "./pages/ExtensionsPage";
 import { GeneralPage } from "./pages/GeneralPage";
-import { ProvidersPage } from "./pages/ProvidersPage";
+import { ModelsPage } from "./pages/ModelsPage";
+import { AiOffFence } from "./pages/AiOffFence";
 import { MemoryPage } from "./pages/MemoryPage";
+import { SkillsPage } from "./pages/SkillsPage";
 import { McpPage } from "./pages/McpPage";
 import { ShortcutsPage } from "./pages/ShortcutsPage";
 import { PrivacySection } from "./sections/privacy";
@@ -22,25 +23,16 @@ import type { SettingsPageProps } from "./pages/types";
  *  Settings (its tab, its sheet, its list's search), never at startup. */
 const BUILT_IN: Record<string, ComponentType<SettingsPageProps>> = {
   general: GeneralPage,
-  // Appearance: the basics, then the theme store under them.
-  "look-basic": (props) => (
-    <>
-      <AppearancePage {...props} />
-      <ThemeStorePage {...props} />
-    </>
-  ),
-  // Text: how it is set, then what Markdown shows and does.
-  "edit-text": (props) => (
-    <>
-      <EditTextPage {...props} />
-      <EditMarkdownPage {...props} />
-    </>
-  ),
+  "look-basic": AppearancePage,
+  // The theme store: installed, available, import and export.
+  "look-themes": ThemeStorePage,
+  "edit-text": EditTextPage,
   "edit-img": EditImagesPage,
   "edit-export": EditExportPage,
-  providers: ProvidersPage,
+  models: ModelsPage,
   chat: ChatWritingPage,
   memory: MemoryPage,
+  skills: SkillsPage,
   mcp: McpPage,
   extensions: ExtensionsPage,
   shortcuts: ShortcutsPage,
@@ -48,7 +40,8 @@ const BUILT_IN: Record<string, ComponentType<SettingsPageProps>> = {
   about: AboutPage,
 };
 
-/** Each Textus AI page, drawn only while Textus AI is on. */
+/** Each Textus AI page, drawn dimmed and inert while Textus AI is off: its
+ *  rows stay readable and searchable. */
 const NEEDS_AI = new Map<
   ComponentType<SettingsPageProps>,
   ComponentType<SettingsPageProps>
@@ -60,10 +53,13 @@ function needsAi(
   let Guarded = NEEDS_AI.get(Page);
   if (!Guarded) {
     Guarded = function NeedsAi(props: SettingsPageProps) {
-      return props.settings.textusAi ? (
-        <Page {...props} />
-      ) : (
-        <p className="tx-list-note">{props.t.textusAiOffHint}</p>
+      return (
+        <AiOffFence off={!props.settings.textusAi} t={props.t}>
+          <Page
+            {...props}
+            indexing={props.indexing || !props.settings.textusAi}
+          />
+        </AiOffFence>
       );
     };
     NEEDS_AI.set(Page, Guarded);
@@ -76,5 +72,6 @@ export function pageComponent(
   page: SettingsPageDef,
 ): ComponentType<SettingsPageProps> {
   const Page = page.Page ?? BUILT_IN[page.id] ?? (() => null);
-  return page.group === "ai" ? needsAi(Page) : Page;
+  // Models fences itself: its own switch must stay in reach while off.
+  return page.group === "ai" && page.id !== "models" ? needsAi(Page) : Page;
 }

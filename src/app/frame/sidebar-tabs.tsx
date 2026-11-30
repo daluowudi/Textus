@@ -24,7 +24,7 @@ import { usePhoneLayout } from "../../engine/controls/usePhoneLayout";
 import { SHOW_OUTLINE_EVENT, sendAppEvent } from "../../utils/events";
 import type { Strings } from "../../i18n/strings";
 import type { OpenFolder } from "../useOpenFolder";
-import type { FileOpenHow } from "../../files/tree-shared";
+import type { FileOpenHow, SearchHitPlace } from "../../files/tree-shared";
 
 // The Outline and Search panels load while the window is idle, not with
 // it: the Files panel is the one a window opens on.
@@ -52,7 +52,7 @@ interface SidebarTabProps {
   /** The tab in front, for a jump inside its document. */
   activeTabId: string;
   /** `beside`: in a split beside the document in front. */
-  onOpenFile: (path: string, how?: FileOpenHow, line?: number) => void;
+  onOpenFile: (path: string, how?: FileOpenHow, at?: SearchHitPlace) => void;
   /** Closes the sidebar. */
   onClose: () => void;
   /** A file or folder was dragged into another folder in the tree. */
@@ -81,7 +81,7 @@ export interface SidebarTabDef {
 }
 
 /** A panel with nothing to show: what is so, and Open Folder (but on a
- *  phone, whose ☰ has it). */
+ *  phone, whose ☰ has it). New and Open are the menu's. */
 function OpenFolderNote({ text, t }: { text: string; t: Strings }) {
   const phone = usePhoneLayout();
   return (
@@ -155,15 +155,23 @@ const BUILT_IN: SidebarTabDef[] = [
       onOpenFile,
       searchFocusRequest,
       onSearchFocusHandled,
+      activeContent,
+      activeTabId,
+      activeIsDocument,
     }) =>
       // Over the folder the tree shows: the opened one, else the
       // document's.
       openFolder.treeRoot ? (
         <SearchPanel
           root={openFolder.folder ?? openFolder.treeRoot}
-          onOpen={(path, line) => onOpenFile(path, undefined, line)}
+          onOpen={(path, at) => onOpenFile(path, undefined, at)}
           focusRequest={searchFocusRequest}
           onFocusHandled={onSearchFocusHandled}
+          front={
+            activeIsDocument
+              ? { content: activeContent, tabId: activeTabId }
+              : null
+          }
         />
       ) : (
         <OpenFolderNote text={t.searchNoFolder} t={t} />

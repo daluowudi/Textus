@@ -12,7 +12,19 @@ import { ActivityRail } from "./ActivityRail";
 import { useSettings } from "../../prefs/SettingsContext";
 import { railTabs, sidebarTab } from "./sidebar-tabs";
 import { ViewTitleActions } from "../../plugins/views/plugin-views";
-import type { FileOpenHow } from "../../files/tree-shared";
+import type { FileOpenHow, SearchHitPlace } from "../../files/tree-shared";
+import { usePanelSwitchMotion } from "./sidebar-tab";
+
+/** Closed by a rail button that goes with it (the rail turned off, a
+ *  phone's under the page): the keyboard goes back to the bar's sidebar
+ *  button, not to the page's top. */
+function focusBackToToggle() {
+  requestAnimationFrame(() => {
+    const at = document.activeElement;
+    if (at && at !== document.body) return;
+    document.querySelector<HTMLElement>(".window-bar-sidebar-toggle")?.focus();
+  });
+}
 
 /** The left sidebar, with the activity rail that switches its tabs. */
 export function Sidebar({
@@ -50,7 +62,7 @@ export function Sidebar({
   onClose: () => void;
   /** `beside`: in a split beside the document in front. */
   /** `line`: a line found in it, to go to (1-based). */
-  onOpenFile: (path: string, how?: FileOpenHow, line?: number) => void;
+  onOpenFile: (path: string, how?: FileOpenHow, at?: SearchHitPlace) => void;
   /** A file or folder was dragged into another folder in the tree. */
   onEntryMoved: (from: string, to: string) => void;
   /** The search shortcut asked for the Files tab's search box. */
@@ -76,6 +88,7 @@ export function Sidebar({
     },
     [presenceRef, frame],
   );
+  const body = usePanelSwitchMotion(shown.id, open);
   // The rail turned off comes with the sidebar and goes with it.
   const rail = railShown(settings, open, phone);
   return (
@@ -90,7 +103,10 @@ export function Sidebar({
             if (!open) onToggle();
             onModeChange(id);
           }}
-          onCloseSidebar={onToggle}
+          onCloseSidebar={() => {
+            onToggle();
+            focusBackToToggle();
+          }}
           onReorder={moved}
           t={t}
         />
@@ -125,7 +141,11 @@ export function Sidebar({
               </h2>
               {titleShown && <ViewTitleActions view={shown.id} />}
             </div>
-            <div className="sidebar-body" inert={closing || undefined}>
+            <div
+              ref={body}
+              className="sidebar-body"
+              inert={closing || undefined}
+            >
               {!titleShown && <ViewTitleActions view={shown.id} />}
               <shown.Panel
                 t={t}
@@ -146,7 +166,7 @@ export function Sidebar({
               <ResizeHandle
                 className="sidebar-resizer"
                 edge="right"
-                width={width.width}
+                size={width.width}
                 min={width.min}
                 max={width.max}
                 onResize={width.setWidth}

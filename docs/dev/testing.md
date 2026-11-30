@@ -188,11 +188,14 @@ run by hand:
 E2E_WEBKIT=1 npm run test:e2e          # adds the WebKit project (npx playwright install webkit once)
 npm run test:perf                      # the stopwatch flows (@perf: frame budgets, slides) - never in CI
 npm run bench:motion                   # frame timing of every animation and scroll (e2e/bench/)
+npm run bench:engine                   # the window's gestures frame by frame, WebKit and Chromium
 npm run bench:large-doc                # large documents (below)
+npm run bench:typing                   # every key's latency in very large documents (below)
 npm run bench:plugins                  # the official plugins on a large folder (below)
 scripts/smoke-linux.sh --build         # the built Linux app and its .deb
 npm run screenshots:readme             # regenerate the README screenshots (e2e/shots/readme/)
 npm run screenshots:website            # the website's app screenshots (e2e/shots/website/)
+SHOTS_OUT=<dir> npm run screenshots:panels  # every panel, light and dark, three widths (e2e/shots/panels/): the before and after of a UI change
 cd src-tauri && cargo test --lib live_eval -- --ignored --nocapture --test-threads=1
                                        # real Anthropic API (costs money - docs/design/ai-eval.md)
 ```
@@ -232,7 +235,21 @@ forced layouts and style and layout time. Run it on `main` and on your
 branch, on a quiet machine (other builds or test runs skew it), and
 compare. `BENCH_CPU=1` runs it at full speed, `BENCH_TRACE=1` also saves a
 Chromium trace of each scenario; the header of `e2e/bench/motion.bench.ts`
-has the rest. Animations only move `opacity` and `transform`
+has the rest.
+
+`npm run bench:engine` measures the window engine's gestures (dragging an
+island, tabs making room, the sidebar's and a split's resize, the sidebar
+and the AI opening) with a long document open, on a production build with
+the dev shim on (`scripts/bench-engine-build.mjs`), in WebKit and Chromium.
+Each gesture is timed as it is and, in Chromium, with the CPU slowed
+`BENCH_CPU` times (4) and traced; a separate pass counts, frame by frame,
+the inline style writes by property, layout reads after a write, React
+commits and observer callbacks. Results go to `test-results/engine-bench/`
+(`BENCH_OUT`); `BENCH_GESTURES` picks some, `BENCH_TRACE=1` keeps the
+traces. Headless frames are not a 120 Hz display's: compare the layout
+counts and costs per frame, before and after a change.
+
+Animations only move `opacity` and `transform`
 ([design-language.md](../design/design-language.md#10-motion---in-force)); the unit test
 `src/engine/motion/motion-properties.test.ts` reads every stylesheet and fails on
 anything else.
@@ -272,7 +289,7 @@ job they stand for passed, or when all of them were skipped.
 | `native (macos-26)`                    | `npm test`, then `npm run check:native`                                                                                                                            | the full suite                                         |
 | `native (windows-2025)`                | `npm run check:native`                                                                                                                                             | the full suite                                         |
 | `native (windows-2025, unit tests)`    | `npm test`                                                                                                                                                         | the full suite                                         |
-| `ios`                                  | the unsigned iOS simulator build, started in the simulator (not required)                                                                                          | the full suite                                         |
+| `ios`                                  | the unsigned iOS simulator build, started in the simulator                                                                                                         | the full suite                                         |
 
 macOS, Windows and iOS run only in the full suite; in the quick one
 `native` is the Linux job alone. A release builds only once the full suite
@@ -320,6 +337,29 @@ jump to the last heading, a save and a tab switch. It asserts nothing and is not
 `test-results/perf/`; the documents are written to `e2e/perf/fixtures/` for
 opening by hand in the real app, where WebKitGTK, WKWebView and WebView2
 can only be timed by eye. Compare runs on the same machine only.
+
+## Typing benchmark
+
+```sh
+npm run bench:typing                                   # the mixed million-character document, Chromium
+TYPING_ENGINE=webkit TYPING_DOCS=shuihu,mixed-1000k npm run bench:typing
+TYPING_CPU=4 TYPING_CASES="middle,table-cell" TYPING_PROFILE=middle npm run bench:typing
+```
+
+`e2e/perf/typing.perf.ts` types into a large document in every place and
+mode a writer types in (start, middle, end, a long paragraph, a list, a
+table cell, code, after a formula, Enter, Backspace held, a paste, undo,
+select all, saving, the outline open, source mode, Source and Preview, a
+split, Chinese pinyin in Chromium) and times each key from its event to the
+end of the frame that shows it, with the key's own task, the frame, the
+ProseMirror dispatch and each plugin's share, React commits and DOM
+mutations per key. Documents: the books in `software/testcases`
+(`TYPING_BOOKS`) or a generated mixed document of any size
+(`e2e/perf/mixed-doc.ts`, which `node e2e/perf/mixed-doc.ts <dir> <chars>`
+also writes to disk). It runs the production build (`node
+scripts/bench-engine-build.mjs` first); `TYPING_CPU=4` also caps the heap
+at 1 GB, `TYPING_PROFILE` keeps a CPU profile of the cases named. Results
+land in `test-results/typing/`. Not in CI.
 
 ## Plugin benchmark
 

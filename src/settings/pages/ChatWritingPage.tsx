@@ -16,7 +16,7 @@ import type { TextKey } from "../../i18n/strings";
 import { SettingRow, ToggleRow } from "../sections/controls";
 import {
   SearchServiceSection,
-  useSearchServiceShown,
+  useSearchServiceStatus,
 } from "../sections/search-service";
 import { WritingConventionsRow } from "../sections/skills";
 import { Select } from "../../engine/controls/Select";
@@ -27,8 +27,7 @@ import {
 
 /**
  * Settings › Textus AI › Chat & writing, from what is used most to what is
- * set once: the chat, writing assistance, research writing, then the web
- * search service.
+ * set once: the chat, research (with its search service), writing help.
  */
 export function ChatWritingPage({
   t,
@@ -38,10 +37,12 @@ export function ChatWritingPage({
   marginAvailable,
 }: SettingsPageProps) {
   const sources = useInlineSources();
-  const searchShown = useSearchServiceShown();
+  const searchStatus = useSearchServiceStatus();
   return (
     <>
-      <SettingsGroup title={t.aiAskLabel}>
+      <SettingsGroup title={t.modelUseChat}>
+        {/* What it switches: the chat's button in the window bar and its
+            entries in the menus - not whether Textus AI is on. */}
         <ToggleRow
           label={t.aiAskToggleLabel}
           checked={settings.enableAskAi}
@@ -89,21 +90,28 @@ export function ChatWritingPage({
                 ))}
               </Select>
             </SettingRow>
-            <ToggleRow
-              label={t.researchSubHelpersLabel}
-              help={t.researchSubHelpersHint}
-              checked={settings.researchSubHelpers}
-              onChange={(v) => setSettings({ researchSubHelpers: v })}
-            />
-            <ToggleRow
-              label={t.researchCheckClaimsLabel}
-              help={t.researchCheckClaimsHint}
-              checked={settings.researchCheckClaims}
-              onChange={(v) => setSettings({ researchCheckClaims: v })}
-            />
           </>
         )}
       </SettingsGroup>
+
+      {/* Research is a mode of the chat: with the chat off, none of it. */}
+      {settings.enableAskAi && (
+        <SettingsGroup title={t.researchGroup}>
+          <ToggleRow
+            label={t.researchSubHelpersLabel}
+            help={t.researchSubHelpersHint}
+            checked={settings.researchSubHelpers}
+            onChange={(v) => setSettings({ researchSubHelpers: v })}
+          />
+          <ToggleRow
+            label={t.researchCheckClaimsLabel}
+            help={t.researchCheckClaimsHint}
+            checked={settings.researchCheckClaims}
+            onChange={(v) => setSettings({ researchCheckClaims: v })}
+          />
+          {searchStatus && <SearchServiceSection t={t} status={searchStatus} />}
+        </SettingsGroup>
+      )}
 
       <SettingsGroup title={t.writingFeaturesLabel}>
         <ToggleRow
@@ -185,12 +193,6 @@ export function ChatWritingPage({
         )}
         <WritingConventionsRow t={t} />
       </SettingsGroup>
-
-      {settings.enableAskAi && searchShown && (
-        <SettingsGroup title={t.netGroup}>
-          <SearchServiceSection t={t} />
-        </SettingsGroup>
-      )}
     </>
   );
 }

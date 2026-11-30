@@ -26,6 +26,7 @@ import { explainError } from "../../utils/error-explain";
 import { blobToBase64 } from "../../utils/blob-base64";
 import { clipboardFiles } from "../../editor/images/pasted-files";
 import { basename } from "../../utils/path";
+import { growComposer } from "./composer-grow";
 
 /** The composer's state, one hook per concern. */
 
@@ -53,23 +54,14 @@ export function useComposerInput(handle?: Ref<ChatComposerHandle | null>) {
     [],
   );
 
+  // Fitted at once the first time; after that it grows line by line.
+  const fitted = useRef(false);
   useLayoutEffect(() => {
     const el = inputRef.current;
     if (!el) return;
-    el.style.height = "auto";
-    let needed = el.scrollHeight;
-    el.style.height = `${needed}px`;
-    // scrollHeight is an integer, so the height can land a hair short of the
-    // line box and WebKit then clips the caret (worst with CJK). One
-    // correction pass fits whatever the font does.
-    if (el.scrollHeight > el.clientHeight) {
-      needed += el.scrollHeight - el.clientHeight;
-      el.style.height = `${needed}px`;
-    }
-    // Scrolling only once the content outgrows the box, or an empty input
-    // draws scrollbars.
-    const max = parseFloat(getComputedStyle(el).maxHeight);
-    el.style.overflowY = needed > max ? "auto" : "hidden";
+    if (fitted.current) growComposer(el, fitComposer);
+    else fitComposer(el);
+    fitted.current = true;
   }, [input]);
 
   return {
@@ -275,4 +267,23 @@ export function useProjectFiles(
     };
   }, [open, projectFiles, docPath, workspaceRoot]);
   return projectFiles;
+}
+
+/** The composer's box as tall as its text, within its least and most
+ *  (its CSS, or the height its top edge was dragged to). */
+export function fitComposer(el: HTMLTextAreaElement) {
+  el.style.height = "auto";
+  let needed = el.scrollHeight;
+  el.style.height = `${needed}px`;
+  // scrollHeight is an integer, so the height can land a hair short of the
+  // line box and WebKit then clips the caret (worst with CJK). One
+  // correction pass fits whatever the font does.
+  if (el.scrollHeight > el.clientHeight) {
+    needed += el.scrollHeight - el.clientHeight;
+    el.style.height = `${needed}px`;
+  }
+  // Scrolling only once the content outgrows the box, or an empty input
+  // draws scrollbars.
+  const max = parseFloat(getComputedStyle(el).maxHeight);
+  el.style.overflowY = needed > max ? "auto" : "hidden";
 }

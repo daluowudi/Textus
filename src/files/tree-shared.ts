@@ -41,6 +41,12 @@ export interface TreeShared {
   refreshed: number;
   /** Where each open folder says so, for the disk watch to follow. */
   openFolders: OpenFolders;
+  /** The folders open below the root, remembered while the tree is not
+   *  shown (tree-listings.ts). */
+  openMemory: Set<string>;
+  /** A new one each time the tree is shown or Refreshed: every listing is
+   *  read again, as nothing watched the folders meanwhile. */
+  session: string;
   /** A new one at each Collapse All, every folder below the root folding:
    *  the folders' `versions` then, below which a folder drawn later
    *  stays folded. */
@@ -178,3 +184,10 @@ export function failureText(t: Strings, err: unknown, name: string): string {
 /** How a file chosen in the sidebar opens: to look (a click, the preview
  *  tab), beside the one in front, or (none) in a tab of its own. */
 export type FileOpenHow = "preview" | "beside";
+
+/** Where a folder search's hit opens its document: its line, from 0, and
+ *  the words found there, to be marked. */
+export interface SearchHitPlace {
+  line: number;
+  found: string;
+}

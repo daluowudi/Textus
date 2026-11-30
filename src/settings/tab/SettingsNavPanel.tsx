@@ -1,6 +1,14 @@
+import type { Strings } from "../../i18n/strings";
 import { SettingsIndexing } from "../indexing";
 import { isImeKeydown } from "../../utils/ime";
-import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { RowsMakeRoom } from "../../engine/motion/RowsMakeRoom";
 import { pageComponent } from "../builtin-pages";
 import {
   ChevronIcon,
@@ -14,6 +22,7 @@ import { useMarginAvailable } from "../../ai/margin/margin-room";
 import { SearchField } from "../../engine/controls/SearchField";
 import {
   SETTINGS_GROUPS,
+  pageTrail,
   settingsPage,
   settingsPages,
 } from "../settings-pages";
@@ -28,6 +37,11 @@ import {
 } from "../settings-nav";
 import { pageProps } from "../pages/types";
 import "./settings-nav.css";
+
+function pageTrailOf(id: string, t: Strings): string {
+  const page = settingsPage(id);
+  return page ? pageTrail(page, t) : "";
+}
 
 /**
  * Settings' pages in the sidebar (the rail's gear): each page with its
@@ -60,6 +74,7 @@ export function SettingsNavPanel() {
     const group = groupOf(shown);
     if (group) setOpen((was) => new Set(was).add(group));
   }
+  const navList = useRef<HTMLElement>(null);
   const toggle = (id: string) =>
     setOpen((was) => {
       const next = new Set(was);
@@ -130,7 +145,7 @@ export function SettingsNavPanel() {
               <span className="settings-nav-hit-text">
                 <span>{m.entry.label}</span>
                 <span className="settings-nav-hit-where">
-                  {settingsPage(m.entry.page)?.label(t)}
+                  {pageTrailOf(m.entry.page, t)}
                   {m.entry.group ? ` › ${m.entry.group}` : ""}
                 </span>
               </span>
@@ -138,7 +153,16 @@ export function SettingsNavPanel() {
           ))}
         </div>
       ) : (
-        <nav className="settings-nav-list" aria-label={t.settingsTitle}>
+        <nav
+          ref={navList}
+          className="settings-nav-list"
+          aria-label={t.settingsTitle}
+        >
+          <RowsMakeRoom
+            watch={open}
+            root={() => navList.current}
+            rows=".tx-list-item"
+          />
           {pages.map((p, i) => {
             const item = (
               <button
