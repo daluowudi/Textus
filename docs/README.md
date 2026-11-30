@@ -67,6 +67,13 @@ Writing plugins:
 | [ai-paper.md](design/ai-paper.md)                | The long-form paper agent: research, outline, drafting, review                          |
 | [ai-eval.md](design/ai-eval.md)                  | Evaluating the AI features against real providers                                       |
 
+## Agents (`agents/`)
+
+| Document                                    | What it covers                                                                                 |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [issue-tracker.md](agents/issue-tracker.md) | The local issue tracker: a folder per feature under `.scratch/`, one ticket per issue           |
+| [domain.md](agents/domain.md)               | The domain documents to read first: `GLOSSARY.md`, and the ADRs in `docs/adr/`                  |
+
 ## Other
 
 - [releases/](releases/) - release notes, one file per version, in the

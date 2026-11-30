@@ -82,7 +82,7 @@ Milkdown/ProseMirror, source mode CodeMirror 6) and a Rust backend in
   `@supports` ([webview-support.md](docs/dev/webview-support.md)).
 - **A release note** is a new file under `docs/releases/next/`
   ([its README](docs/releases/next/README.md)), never an edit to
-  `docs/releases/X.Y.Z.md`. Documentation and notes are English.
+  `docs/releases/X.Y.Z.md`. Documentation and notes are Chinese.
 
 ## Safety
 

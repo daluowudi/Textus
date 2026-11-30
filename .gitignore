@@ -50,6 +50,10 @@ playwright-report/
 # third-party files, downloaded, never committed
 .cache/
 
+# The local issue tracker's specs and tickets (docs/agents/issue-tracker.md):
+# working notes for the features in flight, not part of the repository.
+.scratch/
+
 # The official plugins checked out beside the app, for the dev server
 # and the plugin flows (vite.dev-plugins.ts); a repository of its own.
 textus-plugins/
